@@ -1,4 +1,4 @@
 /*
  * Integração com o Firebase reservada para versões futuras.
- * Nesta primeira versão visual, o painel usa apenas dados simulados.
+ * Nesta versão, o painel usa apenas os ensaios registrados localmente.
  */

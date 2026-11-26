@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="PHortA — painel de monitoramento de umidade do solo.">
+  <meta name="description" content="PHortA — histórico experimental de leituras de umidade do solo.">
   <meta name="theme-color" content="#123c2b">
-  <title>PHortA | Monitoramento de umidade do solo</title>
+  <title>PHortA | Histórico experimental de umidade do solo</title>
   <script>
     /* Aplica as preferências salvas antes da primeira pintura da página. */
     (function () {
@@ -45,9 +45,13 @@
   </script>
   <link rel="stylesheet" href="assets/css/styles.css">
   <script src="assets/js/config.js" defer></script>
+  <script src="assets/js/relogio.js" defer></script>
+  <script src="assets/js/ensaios.js" defer></script>
   <script src="assets/js/firebase-service.js" defer></script>
+  <script src="assets/js/import-storage.js" defer></script>
   <script src="assets/js/sensor-service.js" defer></script>
   <script src="assets/js/dashboard.js" defer></script>
+  <script src="assets/js/comparacao.js" defer></script>
   <script src="assets/js/app.js" defer></script>
 </head>
 <body>
@@ -62,7 +66,7 @@
         </span>
         <div>
           <p class="marca__nome">PHortA</p>
-          <p class="marca__descricao">Painel de monitoramento de umidade do solo</p>
+          <p class="marca__descricao">Painel de histórico experimental de umidade do solo</p>
         </div>
       </div>
 
@@ -70,8 +74,8 @@
         <div class="status-sistema" role="status" aria-live="polite">
           <span class="status-sistema__ponto" aria-hidden="true"></span>
           <span>
-            <strong>Sistema ativo</strong>
-            <small>Dados simulados</small>
+            <strong>Histórico experimental</strong>
+            <small id="estado-dados">Dados de exemplo · sem conexão em tempo real</small>
           </span>
         </div>
         <div class="relogio">
@@ -130,15 +134,32 @@
 
     <main>
       <section class="secao-intro" aria-labelledby="titulo-visao-geral">
-        <p class="eyebrow">Visão geral</p>
-        <h1 id="titulo-visao-geral">Acompanhe a umidade do seu solo</h1>
-        <p class="intro-descricao">Leituras dos sensores organizadas em um único painel.</p>
+        <p class="eyebrow">Ensaio anterior</p>
+        <h1 id="titulo-visao-geral">Histórico experimental de umidade do solo</h1>
+        <p class="intro-descricao">Leituras brutas dos sensores V1.2 e Resistente, sem conversão para porcentagem.</p>
+        <div class="identificacao-ensaio">
+          <span class="chip-ensaio" id="nome-ensaio" tabindex="-1" aria-live="polite">Terra + calcário + úmido</span>
+          <span class="identificacao-ensaio__nota" id="periodo-ensaio">Dados registrados entre 15/09 e 29/09</span>
+          <div class="seletor-ensaio">
+            <label for="seletor-ensaio">Ensaio exibido</label>
+            <select id="seletor-ensaio"></select>
+          </div>
+        </div>
+        <p class="detalhes-ensaio" id="detalhes-ensaio" hidden></p>
       </section>
 
-      <section class="resumo" aria-label="Resumo geral do monitoramento">
+      <nav class="navegacao-secoes" aria-label="Menu principal">
+        <a href="#sensores">Sensores</a>
+        <a href="#historico">Histórico</a>
+        <a href="#comparacao">Comparação Experimental</a>
+        <a href="#medicoes">Medições</a>
+        <a href="experimentos.html">Experimentos</a>
+      </nav>
+
+      <section class="resumo" aria-label="Resumo do ensaio">
         <article class="card-resumo">
           <div class="card-resumo__topo">
-            <span class="card-resumo__titulo">Sensores ativos</span>
+            <span class="card-resumo__titulo">Sensores do ensaio</span>
             <span class="card-resumo__icone" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
                 <path d="M12 12h.01M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13"/>
@@ -146,87 +167,157 @@
             </span>
           </div>
           <p class="card-resumo__valor" id="total-sensores">—</p>
-          <p class="card-resumo__nota">Monitorando o solo</p>
+          <p class="card-resumo__nota" id="nota-sensores">V1.2 e Resistente</p>
         </article>
 
         <article class="card-resumo">
           <div class="card-resumo__topo">
-            <span class="card-resumo__titulo">Média geral</span>
+            <span class="card-resumo__titulo">Medições registradas</span>
             <span class="card-resumo__icone" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 3.5-4.5"/><circle cx="12" cy="17" r="1.2" fill="currentColor" stroke="none"/>
+                <path d="M5 4h14v16H5z"/><path d="M9 9h6M9 13h6M9 17h3"/>
               </svg>
             </span>
           </div>
-          <p class="card-resumo__valor" id="media-geral">—</p>
-          <p class="card-resumo__nota">Média entre os sensores</p>
+          <p class="card-resumo__valor" id="total-medicoes">—</p>
+          <p class="card-resumo__nota" id="total-medicoes-detalhe">—</p>
         </article>
 
         <article class="card-resumo">
           <div class="card-resumo__topo">
-            <span class="card-resumo__titulo">Situação geral</span>
+            <span class="card-resumo__titulo">Direção da leitura</span>
             <span class="card-resumo__icone" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 3 5 6v5c0 4.4 2.9 8.3 7 10 4.1-1.7 7-5.6 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/>
               </svg>
             </span>
           </div>
-          <p class="card-resumo__valor card-resumo__valor--texto card-resumo__valor--situacao" id="situacao-geral">—</p>
-          <p class="card-resumo__nota" id="situacao-geral-detalhe">Aguardando leituras</p>
+          <p class="card-resumo__valor card-resumo__valor--texto" id="direcao-leitura">—</p>
+          <p class="card-resumo__nota" id="direcao-leitura-detalhe">—</p>
         </article>
       </section>
 
-      <section class="secao" aria-labelledby="titulo-sensores">
+      <section class="secao" id="sensores" tabindex="-1" aria-labelledby="titulo-sensores">
         <div class="secao__cabecalho">
           <div>
-            <h2 id="titulo-sensores">Sensores</h2>
-            <p>Leitura atual de umidade do solo</p>
+            <h2 id="titulo-sensores">Sensores do ensaio</h2>
+            <p>Última leitura bruta registrada por sensor</p>
           </div>
         </div>
         <div class="grade-sensores" id="grade-sensores"></div>
       </section>
 
-      <section class="secao" aria-labelledby="titulo-historico">
+      <section class="secao" id="historico" tabindex="-1" aria-labelledby="titulo-historico">
         <div class="secao__cabecalho">
           <div>
-            <h2 id="titulo-historico">Histórico de umidade</h2>
-            <p>Variação da média geral nas últimas 6 horas</p>
+            <h2 id="titulo-historico">Histórico das leituras</h2>
+            <p id="periodo-grafico">Valores brutos entre 15/09 e 29/09</p>
           </div>
-          <span class="legenda"><span class="legenda__linha" aria-hidden="true"></span> Média geral</span>
+          <div class="legenda" id="legenda-historico" role="group" aria-label="Legenda do gráfico">
+            <span class="legenda__item">
+              <span class="legenda__linha legenda__linha--solida" aria-hidden="true"></span>
+              <span class="legenda__marcador legenda__marcador--circulo" aria-hidden="true"></span>
+              V1.2
+            </span>
+            <span class="legenda__item">
+              <span class="legenda__linha legenda__linha--tracejada" aria-hidden="true"></span>
+              <span class="legenda__marcador legenda__marcador--quadrado" aria-hidden="true"></span>
+              Resistente
+            </span>
+          </div>
         </div>
         <div class="painel-grafico">
-          <div class="grafico" id="grafico-historico" role="img" aria-label="Gráfico de linha com o histórico da umidade média do solo"></div>
+          <div class="grafico" id="grafico-historico" role="img" aria-label="Gráfico de linhas com os valores brutos registrados pelos sensores V1.2 e Resistente entre 15/09 e 29/09"></div>
         </div>
       </section>
 
-      <section class="secao" aria-labelledby="titulo-medicoes">
+      <section class="secao secao--comparacao" id="comparacao" tabindex="-1" aria-labelledby="titulo-comparacao">
         <div class="secao__cabecalho">
           <div>
-            <h2 id="titulo-medicoes">Medições recentes</h2>
-            <p>Últimas leituras registradas pelos sensores</p>
+            <p class="eyebrow">Análise comparativa</p>
+            <h2 id="titulo-comparacao">Comparação Experimental</h2>
+            <p id="subtitulo-comparacao">Ensaio Terra + calcário + úmido · valores brutos, sem conversão para porcentagem</p>
+          </div>
+        </div>
+
+        <div class="indicadores" id="indicadores-comparacao" role="group" aria-label="Indicadores calculados por sensor"></div>
+
+        <div class="comparacao-bloco">
+          <div class="secao__cabecalho secao__cabecalho--interno">
+            <div>
+              <h3>Diferença entre as leituras</h3>
+              <p id="descricao-diferenca">|Resistente − V1.2| em cada data — diferença numérica entre leituras, não erro de medição.</p>
+            </div>
+            <div class="legenda" role="group" aria-label="Legenda do gráfico de diferença">
+              <span class="legenda__item">
+                <span class="legenda__linha legenda__linha--pontilhada" aria-hidden="true"></span>
+                <span class="legenda__marcador legenda__marcador--diferenca" aria-hidden="true"></span>
+                Diferença absoluta
+              </span>
+            </div>
+          </div>
+          <div class="painel-grafico">
+            <div class="grafico grafico--diferenca" id="grafico-diferenca" role="img" aria-label="Gráfico da diferença absoluta entre as leituras dos sensores em cada data"></div>
+          </div>
+        </div>
+
+        <div class="comparacao-bloco">
+          <div class="tabela-responsiva">
+            <table class="tabela">
+              <caption class="somente-leitores" id="legenda-tabela-comparacao">Comparação por data entre V1.2 e Resistente: valores brutos e diferença absoluta</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Data</th>
+                  <th scope="col">Horário</th>
+                  <th scope="col" id="cabecalho-sensor-a">V1.2</th>
+                  <th scope="col" id="cabecalho-sensor-b">Resistente</th>
+                  <th scope="col">Diferença absoluta</th>
+                </tr>
+              </thead>
+              <tbody id="corpo-tabela-comparacao"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="analise-descritiva">
+          <h3>Análise descritiva</h3>
+          <p class="analise-descritiva__nota">Observações calculadas a partir dos valores brutos. Não representam conclusão experimental, causalidade ou avaliação de precisão, sensibilidade ou estabilidade.</p>
+          <ul id="analise-lista"></ul>
+        </div>
+      </section>
+
+      <section class="secao" id="medicoes" tabindex="-1" aria-labelledby="titulo-medicoes">
+        <div class="secao__cabecalho">
+          <div>
+            <h2 id="titulo-medicoes">Medições do ensaio</h2>
+            <p>Todas as leituras brutas registradas, em ordem cronológica</p>
+          </div>
+          <div>
+            <a class="link-importacao" href="experimentos.html">Importar medições em Experimentos</a>
           </div>
         </div>
         <div class="tabela-responsiva">
           <table class="tabela">
-            <caption class="somente-leitores">Medições recentes de umidade do solo por sensor</caption>
+            <caption class="somente-leitores" id="legenda-tabela-medicoes">Medições do ensaio Terra + calcário + úmido por sensor</caption>
             <thead>
               <tr>
                 <th scope="col">Sensor</th>
-                <th scope="col">Umidade</th>
+                <th scope="col">Valor bruto</th>
                 <th scope="col">Data</th>
                 <th scope="col">Horário</th>
-                <th scope="col">Status</th>
+                <th scope="col">Interpretação</th>
               </tr>
             </thead>
             <tbody id="corpo-tabela"></tbody>
           </table>
         </div>
       </section>
+
     </main>
 
     <footer class="rodape">
-      <p>PHortA · Painel de monitoramento de umidade do solo</p>
-      <p>Versão visual 1.0 · Dados simulados</p>
+      <p>PHortA · Histórico experimental de umidade do solo</p>
+      <p id="rodape-ensaio">Ensaio Terra + calcário + úmido · Leituras brutas</p>
     </footer>
   </div>
 </body>

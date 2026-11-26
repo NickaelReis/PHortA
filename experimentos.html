@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="PHortA — gestão de experimentos e importação local de medições.">
+  <meta name="theme-color" content="#123c2b">
+  <title>PHortA | Experimentos</title>
+  <script>
+    /* Aplica as preferências salvas antes da primeira pintura da página. */
+    (function () {
+      var raiz = document.documentElement;
+
+      function ler(chave) {
+        try { return window.localStorage.getItem(chave); } catch (erro) { return null; }
+      }
+
+      try {
+        var tema = ler('phorta:tema');
+        if (tema !== 'claro' && tema !== 'escuro') {
+          tema = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'escuro' : 'claro';
+        }
+        raiz.setAttribute('data-tema', tema);
+
+        var contraste = ler('phorta:alto-contraste');
+        if (contraste === 'alto' || contraste === 'normal') {
+          raiz.setAttribute('data-contraste', contraste);
+        }
+
+        var animacoes = ler('phorta:reduzir-animacoes');
+        if (animacoes === 'reduzidas' || animacoes === 'normais') {
+          raiz.setAttribute('data-animacoes', animacoes);
+        } else if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          raiz.setAttribute('data-animacoes', 'reduzidas');
+        }
+
+        var escala = parseFloat(ler('phorta:escala-texto'));
+        if (escala >= 0.9 && escala <= 1.3) {
+          raiz.style.setProperty('--escala-texto', String(escala));
+        }
+      } catch (erro) {
+        raiz.setAttribute('data-tema', 'claro');
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="assets/css/styles.css">
+  <script src="assets/js/config.js" defer></script>
+  <script src="assets/js/relogio.js" defer></script>
+  <script src="assets/js/ensaios.js" defer></script>
+  <script src="assets/js/firebase-service.js" defer></script>
+  <script src="assets/js/import-storage.js" defer></script>
+  <script src="assets/js/csv-import.js" defer></script>
+  <script src="assets/js/sensor-service.js" defer></script>
+  <script src="assets/js/importacao.js" defer></script>
+  <script src="assets/js/experimentos.js" defer></script>
+  <script src="assets/js/app.js" defer></script>
+</head>
+<body data-pagina="experimentos">
+  <div class="pagina">
+    <header class="cabecalho">
+      <div class="marca">
+        <span class="marca__simbolo" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none">
+            <path d="M24 8.4c-8-.7-13.4 3.2-13.4 9.8 0 3 2 5.5 4.9 5.5 5.8 0 9.1-5.3 8.5-15.3Z" fill="currentColor"/>
+            <path d="M8.6 24.2c2.6-4.4 6.4-7.2 11.3-9.2" stroke="#123c2b" stroke-width="1.9" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <div>
+          <p class="marca__nome">PHortA</p>
+          <p class="marca__descricao">Painel de histórico experimental de umidade do solo</p>
+        </div>
+      </div>
+
+      <div class="cabecalho__info">
+        <div class="status-sistema" role="status" aria-live="polite">
+          <span class="status-sistema__ponto" aria-hidden="true"></span>
+          <span>
+            <strong>Gestão de experimentos</strong>
+            <small id="estado-dados">Dados de exemplo · salvos neste navegador</small>
+          </span>
+        </div>
+        <div class="relogio">
+          <span class="relogio__data" id="data-atual">—</span>
+          <span class="relogio__hora" id="hora-atual">--:--:--</span>
+        </div>
+
+        <div class="cabecalho__acoes">
+          <button type="button" class="botao-icone" id="botao-tema" role="switch" aria-checked="false" aria-label="Tema escuro" title="Ativar tema escuro">
+            <svg class="icone-sol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
+            </svg>
+            <svg class="icone-lua" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/>
+            </svg>
+          </button>
+
+          <button type="button" class="botao-icone" id="botao-acessibilidade" aria-expanded="false" aria-controls="painel-acessibilidade" aria-label="Configurações de acessibilidade" title="Acessibilidade">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>
+            </svg>
+          </button>
+
+          <section class="painel-acessibilidade" id="painel-acessibilidade" aria-label="Configurações de acessibilidade" hidden>
+            <div class="painel-acessibilidade__cabecalho">
+              <h2>Acessibilidade</h2>
+              <button type="button" class="botao-icone botao-icone--pequeno" id="fechar-acessibilidade" aria-label="Fechar configurações de acessibilidade" title="Fechar">×</button>
+            </div>
+
+            <div class="controle-acessibilidade">
+              <span class="controle-acessibilidade__rotulo" id="rotulo-tamanho-texto">Tamanho do texto</span>
+              <div class="controle-tamanho">
+                <button type="button" id="diminuir-texto" aria-label="Diminuir tamanho do texto" aria-describedby="nivel-texto">−</button>
+                <output id="nivel-texto" for="diminuir-texto aumentar-texto" aria-live="polite">100%</output>
+                <button type="button" id="aumentar-texto" aria-label="Aumentar tamanho do texto" aria-describedby="nivel-texto">+</button>
+              </div>
+            </div>
+
+            <div class="controle-acessibilidade controle-linha">
+              <span class="controle-acessibilidade__rotulo" id="rotulo-alto-contraste">Alto contraste</span>
+              <button type="button" class="interruptor" id="alternar-contraste" role="switch" aria-checked="false" aria-labelledby="rotulo-alto-contraste">
+                <span class="interruptor__alavanca" aria-hidden="true"></span>
+              </button>
+            </div>
+
+            <div class="controle-acessibilidade controle-linha">
+              <span class="controle-acessibilidade__rotulo" id="rotulo-animacoes">Reduzir animações</span>
+              <button type="button" class="interruptor" id="alternar-animacoes" role="switch" aria-checked="false" aria-labelledby="rotulo-animacoes">
+                <span class="interruptor__alavanca" aria-hidden="true"></span>
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
+    </header>
+
+    <main class="pagina-experimentos">
+      <section class="secao-intro secao-intro--gestao" aria-labelledby="titulo-experimentos">
+        <p class="eyebrow">Gestão de dados</p>
+        <h1 id="titulo-experimentos">Experimentos</h1>
+        <p class="intro-descricao">Gerencie seus ensaios e importe medições experimentais.</p>
+        <p class="intro-acoes">
+          <a class="link-voltar" href="index.html">← Voltar ao painel</a>
+        </p>
+      </section>
+
+      <nav class="navegacao-secoes" aria-label="Menu principal">
+        <a href="index.html#sensores">Sensores</a>
+        <a href="index.html#historico">Histórico</a>
+        <a href="index.html#comparacao">Comparação Experimental</a>
+        <a href="index.html#medicoes">Medições</a>
+        <a href="experimentos.html" aria-current="page">Experimentos</a>
+      </nav>
+
+      <section class="secao secao--gestao" id="experimentos-registrados" tabindex="-1" aria-labelledby="titulo-experimentos-registrados">
+        <div class="secao__cabecalho">
+          <div>
+            <p class="eyebrow">Visão geral</p>
+            <h2 id="titulo-experimentos-registrados">Experimentos registrados</h2>
+            <p>Ensaios disponíveis neste navegador, incluindo os dados já registrados no painel.</p>
+          </div>
+        </div>
+        <div class="experimentos-grade" id="lista-experimentos"></div>
+        <p class="ajuda" id="ajuda-exclusao">Experimentos importados podem ser excluídos aqui. Os ensaios originais do painel são preservados.</p>
+        <div class="experimentos-feedback" id="experimentos-feedback" role="status" aria-live="polite" tabindex="-1" hidden></div>
+        <div class="experimento-vazio" id="experimentos-vazio" hidden>
+          <p><strong>Nenhum experimento disponível.</strong></p>
+          <p>Importe um arquivo CSV para registrar o primeiro experimento e começar a organizar suas medições.</p>
+          <a class="link-importacao" id="importar-csv-vazio" href="#importacao">Ir para a importação</a>
+        </div>
+      </section>
+
+      <section class="secao secao--gestao" id="importar" tabindex="-1" aria-labelledby="titulo-importar">
+        <div class="secao__cabecalho">
+          <div>
+            <p class="eyebrow">Importação local</p>
+            <h2 id="titulo-importar">Importar medições</h2>
+            <p>Escolha seu arquivo. O PHortA reconhece as colunas e organiza os dados para você.</p>
+          </div>
+          <div>
+            <button type="button" class="botao-primario" id="importar-csv">Importar medições</button>
+          </div>
+        </div>
+        <p class="ajuda">Você verá tudo antes de confirmar. Nada é enviado para a internet.</p>
+      </section>
+
+      <section class="secao secao--importacao" id="importacao" tabindex="-1" aria-labelledby="titulo-importacao">
+        <div class="secao__cabecalho">
+          <div>
+            <h2 id="titulo-importacao">Formulário de importação</h2>
+            <p>Revise os dados processados antes de confirmar. O arquivo não é alterado e os valores brutos não são convertidos.</p>
+          </div>
+        </div>
+
+        <div class="importacao__bloco">
+          <label class="importacao__etapa" for="arquivo-csv">1. Selecione seu arquivo</label>
+          <input class="campo" type="file" id="arquivo-csv" accept=".csv,.txt,text/csv" aria-describedby="ajuda-arquivo">
+          <p class="ajuda" id="ajuda-arquivo">Arquivos .csv ou .txt exportados de planilhas funcionam. Se você tiver um arquivo do Excel, verá como salvá-lo em CSV se for necessário.</p>
+        </div>
+
+        <div class="importacao__feedback" id="importacao-feedback" role="status" aria-live="polite" hidden></div>
+        <div class="importacao__erros" id="importacao-erros" role="alert" hidden></div>
+
+        <div class="importacao__bloco" id="importacao-planilha" tabindex="-1" hidden>
+          <h3>Vamos converter sua planilha</h3>
+          <p>O PHortA organiza arquivos CSV. Abra sua planilha, escolha <strong>Salvar como</strong> e selecione <strong>CSV (separado por vírgulas)</strong>. Depois escolha o arquivo salvo no campo acima.</p>
+          <p class="ajuda">Seu arquivo original não é alterado.</p>
+        </div>
+
+        <div class="importacao__bloco" id="importacao-colunas" tabindex="-1" hidden>
+          <h3>Precisamos de uma ajuda sua</h3>
+          <p class="ajuda" id="mapeamento-explicacao">Não conseguimos reconhecer algumas colunas. Escolha abaixo onde estão as informações e veja os exemplos de cada coluna.</p>
+          <label class="importacao__confirmar" for="mapa-sem-cabecalho">
+            <input type="checkbox" id="mapa-sem-cabecalho">
+            A primeira linha contém exemplos, não nomes de colunas
+          </label>
+          <div class="mapeamento-grade">
+            <div>
+              <label class="campo-label" for="mapa-data">Onde está a data</label>
+              <select class="campo" id="mapa-data"></select>
+            </div>
+            <div>
+              <label class="campo-label" for="mapa-horario">Onde está o horário</label>
+              <select class="campo" id="mapa-horario"></select>
+            </div>
+            <div>
+              <label class="campo-label" for="mapa-sensor">Onde está o sensor</label>
+              <select class="campo" id="mapa-sensor"></select>
+            </div>
+            <div>
+              <label class="campo-label" for="mapa-valor">Onde está a leitura</label>
+              <select class="campo" id="mapa-valor"></select>
+            </div>
+            <div>
+              <label class="campo-label" for="mapa-experimento">Onde está o experimento</label>
+              <select class="campo" id="mapa-experimento"></select>
+            </div>
+          </div>
+          <button type="button" class="botao-primario" id="mapa-aplicar">Usar estas colunas</button>
+        </div>
+
+        <div class="importacao__bloco" id="importacao-analise" tabindex="-1" hidden>
+          <h3>2. Veja o que encontramos</h3>
+          <div class="importacao__visao" id="importacao-visao" hidden></div>
+          <details class="importacao__detalhes importacao__linhas">
+            <summary>Ver os registros um a um</summary>
+            <dl class="importacao__contadores" id="importacao-contadores"></dl>
+            <ul class="importacao__avisos" id="importacao-avisos"></ul>
+            <div class="tabela-responsiva tabela-responsiva--importacao">
+              <table class="tabela tabela--importacao">
+                <caption class="somente-leitores">Pré-visualização dos registros processados do arquivo CSV</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Linha</th>
+                    <th scope="col">Data</th>
+                    <th scope="col">Horário</th>
+                    <th scope="col">Experimento</th>
+                    <th scope="col">Sensor</th>
+                    <th scope="col">Valor bruto</th>
+                    <th scope="col">Situação</th>
+                    <th scope="col">Motivo</th>
+                  </tr>
+                </thead>
+                <tbody id="corpo-tabela-importacao"></tbody>
+              </table>
+            </div>
+            <p class="ajuda" id="importacao-preview-nota"></p>
+          </details>
+        </div>
+
+        <div class="importacao__bloco" id="importacao-destino" hidden>
+          <fieldset class="importacao__fieldset">
+            <legend>3. Escolha onde salvar</legend>
+            <label class="importacao__opcao">
+              <input type="radio" name="importacao-destino" id="destino-existente" value="existente" checked>
+              Usar experimento existente
+            </label>
+            <label class="campo-label" for="importacao-existente">Experimento existente</label>
+            <select class="campo" id="importacao-existente"></select>
+
+            <label class="importacao__opcao">
+              <input type="radio" name="importacao-destino" id="destino-novo" value="novo">
+              Criar novo experimento
+            </label>
+            <label class="campo-label" for="importacao-novo-nome">Nome do novo experimento</label>
+            <input class="campo" type="text" id="importacao-novo-nome" disabled autocomplete="off">
+
+            <p class="ajuda" id="importacao-sugestao">Quando o arquivo informa o experimento, o nome é usado como sugestão. Confirme ou ajuste antes de continuar.</p>
+
+            <details class="importacao__detalhes">
+              <summary>Detalhes opcionais do experimento</summary>
+              <label class="campo-label" for="descricao-experimento">Descrição</label>
+              <input class="campo" type="text" id="descricao-experimento" autocomplete="off">
+
+              <label class="campo-label" for="substrato-experimento">Substrato ou condição experimental</label>
+              <input class="campo" type="text" id="substrato-experimento" autocomplete="off">
+
+              <label class="campo-label" for="data-inicio-experimento">Data de início</label>
+              <input class="campo" type="text" id="data-inicio-experimento" placeholder="dd/mm/aaaa" autocomplete="off">
+
+              <label class="campo-label" for="direcao-experimento">Direção da leitura</label>
+              <select class="campo" id="direcao-experimento">
+                <option value="neutro">Não definida</option>
+                <option value="menor-umido">Menor valor = mais úmido</option>
+                <option value="maior-umido">Maior valor = mais úmido</option>
+              </select>
+
+              <label class="campo-label" for="observacoes-experimento">Observações</label>
+              <textarea class="campo" id="observacoes-experimento" rows="3"></textarea>
+            </details>
+          </fieldset>
+        </div>
+
+        <div class="importacao__bloco" id="importacao-confirmacao" hidden>
+          <h3>4. Confirme e importe</h3>
+          <dl class="importacao__resumo" id="importacao-resumo"></dl>
+          <label class="importacao__confirmar">
+            <input type="checkbox" id="importacao-confirmar">
+            Confirmo que revisei os dados e desejo importar estes registros.
+          </label>
+          <div class="importacao__acoes">
+            <button type="button" class="botao-primario" id="importacao-executar" disabled>Importar medições</button>
+            <button type="button" class="botao-secundario" id="importacao-ver" hidden>Ver no painel</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="rodape">
+      <p>PHortA · Gestão de experimentos</p>
+      <p><a class="link-importacao" href="index.html">Voltar ao painel</a></p>
+    </footer>
+  </div>
+</body>
+</html>

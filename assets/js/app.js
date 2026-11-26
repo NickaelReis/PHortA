@@ -92,7 +92,175 @@
     aplicarAnimacoes(raiz().getAttribute('data-animacoes') === 'reduzidas');
   }
 
+  /* Navegação interna: centraliza a seção de destino na viewport. */
+
+  function secaoPorHash(hash) {
+    if (!hash || hash.charAt(0) !== '#') {
+      return null;
+    }
+
+    var secao = document.getElementById(hash.slice(1));
+    return secao && secao.classList.contains('secao') ? secao : null;
+  }
+
+  function reduzMovimento() {
+    var preferenciaSistema = window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    return raiz().getAttribute('data-animacoes') === 'reduzidas' || preferenciaSistema;
+  }
+
+  function margemSegura(secao) {
+    var estilo = window.getComputedStyle ? window.getComputedStyle(secao) : null;
+    var valor = estilo && parseFloat(estilo.scrollMarginTop);
+
+    return typeof valor === 'number' && isFinite(valor) ? valor : 16;
+  }
+
+  function posicaoCentral(secao) {
+    var alturaJanela = window.innerHeight || document.documentElement.clientHeight;
+    var deslocamento = window.pageYOffset || document.documentElement.scrollTop || 0;
+    var topoSecao = secao.getBoundingClientRect().top + deslocamento;
+    var alturaSecao = secao.offsetHeight;
+    var margem = margemSegura(secao);
+    var destino;
+
+    if (alturaSecao + margem * 2 >= alturaJanela) {
+      destino = topoSecao - margem;
+    } else {
+      destino = topoSecao - (alturaJanela - alturaSecao) / 2;
+    }
+
+    var limite = Math.max(0, document.documentElement.scrollHeight - alturaJanela);
+    return Math.max(0, Math.min(destino, limite));
+  }
+
+  function rolarPara(destino) {
+    if (!reduzMovimento() && 'scrollBehavior' in document.documentElement.style) {
+      window.scrollTo({ top: destino, behavior: 'smooth' });
+    } else {
+      window.scrollTo(0, destino);
+    }
+  }
+
+  function navegarPara(secao) {
+    var destino = posicaoCentral(secao);
+    rolarPara(destino);
+
+    try {
+      secao.focus({ preventScroll: true });
+    } catch (erro) {
+      secao.focus();
+      rolarPara(destino);
+    }
+  }
+
+  function registrarHistorico(hash) {
+    try {
+      window.history.pushState({ phortaSecao: true }, '', hash);
+    } catch (erro) {
+      try {
+        window.history.replaceState(null, '', hash);
+      } catch (segundoErro) {
+        /* file:// pode bloquear a History API; a rolagem continua funcionando. */
+      }
+    }
+  }
+
+  function configurarNavegacaoInterna() {
+    var links = document.querySelectorAll('.navegacao-secoes a[href^="#"]');
+
+    Array.prototype.forEach.call(links, function (link) {
+      link.addEventListener('click', function (evento) {
+        var secao;
+
+        if (evento.defaultPrevented ||
+          (evento.button !== undefined && evento.button !== 0) ||
+          evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey) {
+          return;
+        }
+
+        secao = secaoPorHash(link.hash);
+
+        if (!secao) {
+          return;
+        }
+
+        evento.preventDefault();
+
+        if (window.location.hash !== link.hash) {
+          registrarHistorico(link.hash);
+        }
+
+        navegarPara(secao);
+      });
+    });
+
+    window.addEventListener('popstate', function () {
+      var secao = secaoPorHash(window.location.hash);
+
+      if (secao) {
+        navegarPara(secao);
+      }
+    });
+  }
+
+  function porId(id) {
+    return document.getElementById(id);
+  }
+
+  function noPainel() {
+    return !!porId('grade-sensores');
+  }
+
+  function popularSeletorEnsaios() {
+    var seletor = porId('seletor-ensaio');
+    var ativo = PHortA.sensorService.obterEnsaio();
+
+    if (!seletor) {
+      return;
+    }
+
+    seletor.innerHTML = '';
+
+    PHortA.sensorService.listarEnsaios().forEach(function (ensaio) {
+      var opcao = document.createElement('option');
+
+      opcao.value = ensaio.id;
+      opcao.textContent = ensaio.nome;
+      seletor.appendChild(opcao);
+    });
+
+    if (ativo) {
+      seletor.value = ativo.id;
+    }
+  }
+
+  function renderizarPainel() {
+    if (!noPainel()) {
+      return;
+    }
+
+    var ensaio = PHortA.sensorService.obterEnsaio();
+    var leituras = PHortA.sensorService.obterLeituras();
+    var historico = PHortA.sensorService.obterHistorico();
+
+    PHortA.dashboard.renderizar(ensaio, leituras, historico);
+    PHortA.comparacao.renderizar(ensaio);
+    popularSeletorEnsaios();
+  }
+
   function configurarEventos() {
+    var seletor = porId('seletor-ensaio');
+
+    if (seletor) {
+      seletor.addEventListener('change', function (evento) {
+        if (PHortA.sensorService.definirAtivo(evento.target.value)) {
+          renderizarPainel();
+        }
+      });
+    }
+
     document.getElementById('botao-tema').addEventListener('click', function () {
       aplicarTema(temaAtual() === 'escuro' ? 'claro' : 'escuro');
     });
@@ -141,17 +309,26 @@
     });
   }
 
-  function iniciar() {
-    configurarPreferencias();
-    configurarEventos();
+  function atualizarEstadoDados() {
+    var elemento = porId('estado-dados');
+    var ativo;
+    var importado;
 
-    var leituras = PHortA.sensorService.obterLeituras();
-    var historico = PHortA.sensorService.obterHistorico();
+    if (!elemento) {
+      return;
+    }
 
-    PHortA.dashboard.renderizar(leituras, historico);
+    ativo = PHortA.sensorService.obterEnsaio();
+    importado = !!(ativo && PHortA.importStorage.carregar().some(function (ensaio) {
+      return ensaio.id === ativo.id;
+    }));
 
-    window.setInterval(PHortA.dashboard.atualizarRelogio, PHortA.config.relogio.intervaloMs);
+    elemento.textContent = importado
+      ? 'Dados importados neste navegador'
+      : 'Dados de exemplo · sem conexão em tempo real';
+  }
 
+  function configurarGraficos() {
     var agendado = false;
     window.addEventListener('resize', function () {
       if (agendado) {
@@ -162,9 +339,58 @@
       window.requestAnimationFrame(function () {
         agendado = false;
         PHortA.dashboard.redesenharGrafico();
+        PHortA.comparacao.redesenharGrafico();
       });
     });
   }
+
+  function atualizar() {
+    renderizarPainel();
+    atualizarEstadoDados();
+
+    if (PHortA.experimentos && typeof PHortA.experimentos.renderizar === 'function') {
+      PHortA.experimentos.renderizar();
+    }
+  }
+
+  function iniciar() {
+    configurarPreferencias();
+    configurarEventos();
+    configurarNavegacaoInterna();
+
+    if (PHortA.relogio && typeof PHortA.relogio.iniciar === 'function') {
+      PHortA.relogio.iniciar();
+    }
+
+    atualizarEstadoDados();
+
+    if (noPainel()) {
+      renderizarPainel();
+      configurarGraficos();
+
+      /* Links vindos da página Experimentos apontam direto para uma seção. */
+      var inicial = secaoPorHash(window.location.hash);
+      if (inicial) {
+        navegarPara(inicial);
+      }
+    } else {
+      if (PHortA.experimentos && typeof PHortA.experimentos.iniciar === 'function') {
+        PHortA.experimentos.iniciar();
+      }
+
+      if (PHortA.importacao && typeof PHortA.importacao.iniciar === 'function') {
+        PHortA.importacao.iniciar();
+      }
+    }
+  }
+
+  PHortA.app = {
+    renderizarPainel: renderizarPainel,
+    atualizar: atualizar,
+    irParaPainel: function () {
+      window.location.href = 'index.html';
+    }
+  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', iniciar);
