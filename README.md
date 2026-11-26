@@ -1,2 +1,2 @@
-# PHortA---Projeto-Horta-automatizada-
+# PHortA -->Projeto-Horta-automatizada-
 Sistema de monitoramento de umidade do solo 
